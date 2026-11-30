@@ -27,6 +27,7 @@ export function FundNavPanel({
   const [start, setStart] = useState(localDay().slice(0, 7) + "-01");
   const [end, setEnd] = useState(localDay());
   const [results, setResults] = useState<Result[]>([]);
+  const [batchOffset, setBatchOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const active = useRef(true);
@@ -43,11 +44,15 @@ export function FundNavPanel({
   };
   const clear = () => {
     setResults([]);
+    setBatchOffset(0);
     setMessage("");
   };
   const update = (r: Result) =>
     setResults((old) => [...old.filter((v) => v.id !== r.id), r]);
-  async function load(ids = selected, retry = false) {
+  async function load(
+    ids = selected.slice(batchOffset, batchOffset + 10),
+    retry = false,
+  ) {
     setBusy(true);
     setMessage("");
     if (!retry) setResults([]);
@@ -117,6 +122,9 @@ export function FundNavPanel({
       if (active.current) setBusy(false);
     }
   }
+  const unfinished = results.some(
+    (r) => !r.imported && (r.error || r.preview?.rows.some((v) => !v.exists)),
+  );
   return (
     <section className="card panel" aria-label="联网基金净值">
       <h2>联网基金净值（可选）</h2>
@@ -183,16 +191,19 @@ export function FundNavPanel({
             </label>
           </fieldset>
           <fieldset disabled={busy}>
-            <legend>批量选择基金（已选 {selected.length}/10）</legend>
+            <legend>
+              批量选择基金（已选 {selected.length}/{funds.length}）
+            </legend>
             <div className="recurring-actions">
               <button
                 className="secondary"
+                disabled={!funds.length || selected.length === funds.length}
                 onClick={() => {
-                  setSelected(funds.slice(0, 10).map((f) => f.id));
+                  setSelected(funds.map((f) => f.id));
                   clear();
                 }}
               >
-                选择前10只基金
+                全选基金
               </button>
               <button
                 className="secondary"
@@ -210,7 +221,6 @@ export function FundNavPanel({
                   <input
                     type="checkbox"
                     checked={selected.includes(i.id)}
-                    disabled={!selected.includes(i.id) && selected.length >= 10}
                     onChange={(e) => {
                       setSelected(
                         e.target.checked
@@ -225,6 +235,14 @@ export function FundNavPanel({
               ))}
             </div>
           </fieldset>
+          {!!selected.length && (
+            <p className="footnote">
+              第 {Math.floor(batchOffset / 10) + 1}/
+              {Math.ceil(selected.length / 10)} 批 · 本批{" "}
+              {Math.min(10, selected.length - batchOffset)} 只 · 共选择{" "}
+              {selected.length} 只基金
+            </p>
+          )}
           <button
             disabled={busy || !selected.length || !start || !end || start > end}
             onClick={() => void load()}
@@ -232,7 +250,7 @@ export function FundNavPanel({
             获取净值预览
           </button>
           <p className="footnote">
-            最多10只，按顺序查询，每只最多366天。逐基金独立导入，部分失败不影响其他成功项。有效价格跳过；已作废记录确认后恢复为联网净值并保留修订。预览五分钟有效，过期请重查本项。
+            支持全选，每批最多10只，按顺序查询，每只最多366天。核对导入后可继续下一批。逐基金独立导入，部分失败不影响其他成功项。有效价格跳过；已作废记录确认后恢复为联网净值并保留修订。预览五分钟有效，过期请重查本项。
           </p>
           {results.map((r) => (
             <div key={r.id} className="preview">
@@ -311,6 +329,21 @@ export function FundNavPanel({
               >
                 确认导入净值
               </button>
+              {batchOffset + 10 < selected.length && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    const next = batchOffset + 10;
+                    setBatchOffset(next);
+                    void load(selected.slice(next, next + 10));
+                  }}
+                >
+                  {unfinished
+                    ? "跳过本批未导入项并查询下一批"
+                    : "查询下一批基金"}
+                </button>
+              )}
               <button className="secondary" disabled={busy} onClick={clear}>
                 取消净值预览
               </button>

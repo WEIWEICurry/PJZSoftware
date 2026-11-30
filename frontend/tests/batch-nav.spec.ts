@@ -95,13 +95,13 @@ test("投资表单折叠保留草稿，批量净值独立查询与部分导入�
   const panel = page.getByRole("region", { name: "联网基金净值" });
   expect(queried).toEqual([]);
   await panel.getByRole("switch").click();
-  await panel.getByRole("button", { name: "选择前10只基金" }).click();
+  await panel.getByRole("button", { name: "全选基金" }).click();
   await expect(
     panel.getByRole("checkbox", {
       name: "Synthetic fund 11 · 000011",
       exact: true,
     }),
-  ).toBeDisabled();
+  ).toBeChecked();
   await panel.getByRole("button", { name: "清空基金选择" }).click();
   for (let i = 0; i < 3; i++)
     await panel
@@ -132,4 +132,62 @@ test("投资表单折叠保留草稿，批量净值独立查询与部分导入�
   expect(imported).toEqual(["fund-0", "fund-2", "fund-1", "fund-2"]);
   await panel.getByLabel("净值结束日期").fill("2026-01-02");
   await expect(panel.locator(".preview")).toHaveCount(0);
+  await panel.getByLabel("净值开始日期").fill("2026-01-01");
+  const before = queried.length;
+  await panel.getByRole("button", { name: "全选基金", exact: true }).click();
+  await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(12);
+  expect(queried).toHaveLength(before);
+  await panel
+    .getByRole("checkbox", { name: "Synthetic fund 11 · 000011", exact: true })
+    .uncheck();
+  await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(11);
+  await panel.getByRole("button", { name: "全选基金", exact: true }).click();
+  await panel
+    .getByRole("button", { name: "获取净值预览", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toContainText("查询完成");
+  expect(queried.slice(before)).toEqual(funds.slice(0, 10).map((f) => f.id));
+  await expect(panel.locator(".preview")).toHaveCount(10);
+  await expect(
+    panel.getByRole("button", {
+      name: "跳过本批未导入项并查询下一批",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await panel
+    .getByRole("button", { name: "确认导入净值", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toContainText("已导入 10 条");
+  await panel
+    .getByRole("button", { name: "查询下一批基金", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toContainText("查询完成");
+  expect(queried.slice(before)).toEqual(funds.map((f) => f.id));
+  await expect(panel.locator(".preview")).toHaveCount(2);
+  await expect(panel.getByText("第 2/2 批", { exact: false })).toBeVisible();
+  await expect(
+    panel.getByRole("button", { name: "查询下一批基金", exact: true }),
+  ).toHaveCount(0);
+  await panel
+    .getByRole("button", { name: "确认导入净值", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toContainText("已导入 2 条");
+  await panel
+    .getByRole("button", { name: "清空基金选择", exact: true })
+    .click();
+  await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "全选基金", exact: true }).click();
+  await expect(panel.getByText("第 1/2 批", { exact: false })).toBeVisible();
+  await panel
+    .getByRole("button", { name: "获取净值预览", exact: true })
+    .click();
+  await expect(panel.getByRole("status")).toContainText("查询完成");
+  await panel
+    .getByRole("button", { name: "跳过本批未导入项并查询下一批", exact: true })
+    .click();
+  await expect(panel.getByText("第 2/2 批", { exact: false })).toBeVisible();
+  await expect(panel.getByRole("status")).toContainText("查询完成");
+  await panel.getByLabel("净值结束日期").fill("2026-01-03");
+  await expect(panel.locator(".preview")).toHaveCount(0);
+  await expect(panel.getByText("第 1/2 批", { exact: false })).toBeVisible();
 });

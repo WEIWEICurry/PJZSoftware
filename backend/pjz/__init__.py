@@ -1,3 +1,3 @@
 """PJZSoftware local application."""
 
-__version__ = "0.26.4"
+__version__ = "0.26.5"
