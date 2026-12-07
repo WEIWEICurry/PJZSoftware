@@ -111,6 +111,7 @@ class InvestmentReportOutput(BaseModel):
     requested_end: str
     ledger_revision: int
     performance: InvestmentPerformance
+    pending_reinvestment_count: int = 0
     totals: InvestmentPeriodTotals
     contributions: list[InvestmentContribution]
     current_allocation: InvestmentCurrentAllocation

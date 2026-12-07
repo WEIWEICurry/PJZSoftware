@@ -1,5 +1,6 @@
 "use client";
 
+import { isShareOnlyReinvestment } from "./reinvestment";
 import { useEffect, useState, type FormEvent } from "react";
 import type { components } from "./api-schema";
 import {
@@ -127,6 +128,7 @@ export function InvestmentsPage({
   const [editing, setEditing] = useState<Trade | null>(null);
   const [pendingVoid, setPendingVoid] = useState<Trade | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [todosExpanded, setTodosExpanded] = useState(false);
   const [showNewInstruments, setShowNewInstruments] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const [positionSort, setPositionSort] = useState<PositionSort | null>(null);
@@ -335,6 +337,10 @@ export function InvestmentsPage({
           : "descending",
     }));
   }
+  const shareOnlyReinvestments =
+    page?.trades.filter(
+      (t) => t.status === "active" && isShareOnlyReinvestment(t),
+    ).length ?? 0;
   const trades =
     page?.trades.filter(
       (t) =>
@@ -365,7 +371,7 @@ export function InvestmentsPage({
       nav_date: trade.nav_date ?? trade.effective_date,
       nav_date_manual: true,
       quantity: trade.quantity,
-      amount: fenToYuan(trade.gross_fen),
+      amount: isShareOnlyReinvestment(trade) ? "" : fenToYuan(trade.gross_fen),
       costs: fenToYuan(trade.costs_fen),
       basis:
         trade.cost_basis_fen === null ? "" : fenToYuan(trade.cost_basis_fen),
@@ -388,6 +394,16 @@ export function InvestmentsPage({
       return;
     }
     await act(async () => {
+      const costs = ["opening", "split", "cash_dividend"].includes(form.action)
+        ? "0"
+        : yuanToFen(form.costs.trim() || "0");
+      const amountFen = ["opening", "split"].includes(form.action)
+        ? "0"
+        : yuanToFen(
+            form.action === "reinvest"
+              ? form.amount.trim() || "0"
+              : form.amount,
+          );
       await request(
         "/investments/trades" + (editing ? "/" + editing.id : ""),
         editing ? "PUT" : "POST",
@@ -401,12 +417,8 @@ export function InvestmentsPage({
             : null,
           quantity:
             form.action === "cash_dividend" ? "0" : effectiveQuantity.trim(),
-          amount_fen: ["opening", "split"].includes(form.action)
-            ? "0"
-            : yuanToFen(form.amount),
-          costs_fen: ["opening", "split", "cash_dividend"].includes(form.action)
-            ? "0"
-            : yuanToFen(form.costs.trim() || "0"),
+          amount_fen: amountFen,
+          costs_fen: costs,
           cost_basis_fen:
             form.action === "opening" && form.basis.trim()
               ? yuanToFen(form.basis)
@@ -417,7 +429,9 @@ export function InvestmentsPage({
           cash_account_id:
             ["buy", "sell", "cash_dividend", "reinvest"].includes(
               form.action,
-            ) && form.cash_account_id
+            ) &&
+            (form.action !== "reinvest" || costs !== "0") &&
+            form.cash_account_id
               ? form.cash_account_id
               : null,
           split_from_quantity:
@@ -434,6 +448,10 @@ export function InvestmentsPage({
         ...blank(),
         account_id: cashAccounts.find((a) => a.name === "支付宝")?.id ?? "",
       });
+      if (
+        isShareOnlyReinvestment({ action: form.action, gross_fen: amountFen })
+      )
+        return `投资记录已保存，新增 ${effectiveQuantity.trim()} 份。`;
       return (
         "投资记录已保存，现金、持仓和后续成本已重新核算。" +
         (["cash_dividend", "reinvest", "split"].includes(form.action)
@@ -577,10 +595,16 @@ export function InvestmentsPage({
     if (form.action === "split")
       return `确认份额 ${form.split_from_quantity || "—"} → ${effectiveQuantity || "—"}，总成本不变，现金不变；保存后需更新折算后价格。`;
     try {
-      const input = BigInt(yuanToFen(form.amount));
+      const input = BigInt(
+        yuanToFen(
+          form.action === "reinvest" ? form.amount.trim() || "0" : form.amount,
+        ),
+      );
       const fee = BigInt(yuanToFen(form.costs.trim() || "0"));
       if (form.action === "cash_dividend")
         return `实际净到账 ${money(input.toString())}，份额与总成本不变，只计投资分红。`;
+      if (form.action === "reinvest" && input === 0n)
+        return `新增 ${effectiveQuantity || "—"} 份。${fee === 0n ? "无需扣款。" : `另付费用 ${money(fee.toString())}。`}`;
       if (form.action === "reinvest")
         return `净分红 ${money(input.toString())} 再投，新增 ${effectiveQuantity || "—"} 份；另扣现金费用 ${money(fee.toString())}，分红收益与成本同步记录。`;
       const net =
@@ -645,6 +669,7 @@ export function InvestmentsPage({
         已实现卖出盈亏 {amount(page?.realized_fen, "—")}
         ；现金分红 {amount(page?.cash_dividends_fen, "—")} · 再投分红{" "}
         {amount(page?.reinvested_dividends_fen, "—")}
+        {shareOnlyReinvestments > 0 && "（仅统计已录金额）"}
         。已实现与分红从录入期初之后计算，持仓盈亏按带入成本核算，费用不重复扣除。估值价格可能来自不同日期。持仓收益率以剩余成本为分母；累计收益率以期初成本及后续累计投入（含费用、不减卖出回款、不重复计再投分红）为分母，均非年化。
         {!!page?.missing_price_count &&
           ` ${page.missing_price_count} 项待估值，市值仅为已知小计。`}
@@ -697,7 +722,13 @@ export function InvestmentsPage({
         </div>
       </div>
       {section === "positions" && page && (
-        <InvestmentTodos page={page} disabled={!enabled} open={openTodo} />
+        <InvestmentTodos
+          page={page}
+          disabled={!enabled}
+          open={openTodo}
+          expanded={todosExpanded}
+          toggle={() => setTodosExpanded((value) => !value)}
+        />
       )}
       {page && (
         <div hidden={section !== "reconciliation"}>
@@ -1021,14 +1052,18 @@ export function InvestmentsPage({
                 form.action,
               ) && (
                 <label>
-                  {form.action === "buy" || form.action === "reinvest"
-                    ? "扣款账户"
-                    : "到账账户"}
+                  {form.action === "reinvest"
+                    ? "费用扣款账户"
+                    : form.action === "buy"
+                      ? "扣款账户"
+                      : "到账账户"}
                   <select
                     aria-label={
-                      form.action === "buy" || form.action === "reinvest"
-                        ? "扣款账户"
-                        : "到账账户"
+                      form.action === "reinvest"
+                        ? "费用扣款账户"
+                        : form.action === "buy"
+                          ? "扣款账户"
+                          : "到账账户"
                     }
                     required={receiptDraft}
                     value={form.cash_account_id}
@@ -1094,13 +1129,21 @@ export function InvestmentsPage({
                           ? "实际扣款（元）"
                           : "实际到账（元）"}
                   <input
-                    required
+                    required={form.action !== "reinvest"}
+                    placeholder={
+                      form.action === "reinvest"
+                        ? "回执仅有份额时可留空"
+                        : undefined
+                    }
                     inputMode="decimal"
                     value={form.amount}
                     onChange={(e) =>
                       setForm({ ...form, amount: e.target.value })
                     }
                   />
+                  {form.action === "reinvest" && (
+                    <small>回执只给份额时，填写新增份额即可保存。</small>
+                  )}
                 </label>
               )}
               {["buy", "sell", "reinvest"].includes(form.action) && (
@@ -1500,7 +1543,8 @@ export function InvestmentsPage({
                             "sell",
                             "cash_dividend",
                             "reinvest",
-                          ].includes(t.action)
+                          ].includes(t.action) &&
+                          (t.action !== "reinvest" || t.costs_fen !== "0")
                             ? ` · ${t.action === "buy" || t.action === "reinvest" ? "扣款" : "到账"}：${accountName(t.cash_account_id || t.account_id)}`
                             : ""}
                         </small>
@@ -1515,12 +1559,14 @@ export function InvestmentsPage({
                       <td>
                         {t.action === "split"
                           ? "—"
-                          : amount(
-                              t.action === "opening"
-                                ? t.cost_basis_fen
-                                : t.gross_fen,
-                              "成本待补",
-                            )}
+                          : isShareOnlyReinvestment(t)
+                            ? "仅记份额"
+                            : amount(
+                                t.action === "opening"
+                                  ? t.cost_basis_fen
+                                  : t.gross_fen,
+                                "成本待补",
+                              )}
                       </td>
                       <td>{money(t.costs_fen)}</td>
                       <td>

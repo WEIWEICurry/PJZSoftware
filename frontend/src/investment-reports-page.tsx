@@ -1,5 +1,6 @@
 "use client";
 
+import { isShareOnlyReinvestment } from "./reinvestment";
 import { useEffect, useState } from "react";
 import type { components } from "./api-schema";
 import { raw, request } from "./api";
@@ -373,6 +374,12 @@ export function InvestmentReportsPage({ available }: { available: boolean }) {
               </details>
             ))}
           </section>
+          {(data.pending_reinvestment_count ?? 0) > 0 && (
+            <p className="footnote">
+              再投分红仅统计已录金额。截至期末有{" "}
+              {data.pending_reinvestment_count} 笔仅记份额。
+            </p>
+          )}
           <div className="stat-grid">
             {[
               ["买入实际扣款", data.totals.buy_outflow_fen],
@@ -608,7 +615,9 @@ export function InvestmentReportsPage({ available }: { available: boolean }) {
                           <small>
                             {row.status === "void"
                               ? "已作废（不计入）"
-                              : "有效"}
+                              : isShareOnlyReinvestment(row)
+                                ? "仅记份额"
+                                : "有效"}
                           </small>
                         </td>
                       </tr>

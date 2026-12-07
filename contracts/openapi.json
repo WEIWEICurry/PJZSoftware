@@ -2894,6 +2894,11 @@
             "title": "Ledger Revision",
             "type": "integer"
           },
+          "pending_reinvestment_count": {
+            "default": 0,
+            "title": "Pending Reinvestment Count",
+            "type": "integer"
+          },
           "performance": {
             "$ref": "#/components/schemas/InvestmentPerformance"
           },
@@ -5703,7 +5708,7 @@
   },
   "info": {
     "title": "PJZSoftware",
-    "version": "0.26.5"
+    "version": "0.26.7"
   },
   "openapi": "3.1.0",
   "paths": {
