@@ -964,8 +964,8 @@ test("本地连接、日常账务、幂等重试和备份恢复，页面无出�
   await page.getByRole("button", { name: "我的持仓", exact: true }).click();
   await expect(fundHolding).toContainText("1050");
   await expect(fundHolding).toContainText("¥2,102.00");
-  await expect(fundHolding).toContainText("事件后待更新");
-  await updateFundPrice("2");
+  await expect(fundHolding).toContainText("¥2,100.00");
+  await expect(fundHolding).not.toContainText("事件后待更新");
   await expect(
     page.locator(".metric").filter({ hasText: "累计投资盈亏" }),
   ).toContainText("¥386.00");
@@ -973,7 +973,7 @@ test("本地连接、日常账务、幂等重试和备份恢复，页面无出�
   const reinvestRow = page
     .locator(".investment-table tbody tr")
     .filter({ hasText: "基金分红再投" });
-  await expect(reinvestRow).toContainText("分红金额待补");
+  await expect(reinvestRow).toContainText("仅记份额");
   await reinvestRow.getByRole("button", { name: "修改", exact: true }).click();
   const reinvestAmount = investmentForm.getByLabel("再投分红金额（元）");
   await expect(reinvestAmount).toHaveValue("");

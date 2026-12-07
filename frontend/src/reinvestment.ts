@@ -1,4 +1,4 @@
-export function isPendingReinvestment(trade: {
+export function isShareOnlyReinvestment(trade: {
   action: string;
   gross_fen: string;
 }) {

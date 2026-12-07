@@ -1,6 +1,6 @@
 "use client";
 
-import { isPendingReinvestment } from "./reinvestment";
+import { isShareOnlyReinvestment } from "./reinvestment";
 import { useEffect, useState, type FormEvent } from "react";
 import type { components } from "./api-schema";
 import {
@@ -337,9 +337,9 @@ export function InvestmentsPage({
           : "descending",
     }));
   }
-  const pendingReinvestments =
+  const shareOnlyReinvestments =
     page?.trades.filter(
-      (t) => t.status === "active" && isPendingReinvestment(t),
+      (t) => t.status === "active" && isShareOnlyReinvestment(t),
     ).length ?? 0;
   const trades =
     page?.trades.filter(
@@ -371,7 +371,7 @@ export function InvestmentsPage({
       nav_date: trade.nav_date ?? trade.effective_date,
       nav_date_manual: true,
       quantity: trade.quantity,
-      amount: isPendingReinvestment(trade) ? "" : fenToYuan(trade.gross_fen),
+      amount: isShareOnlyReinvestment(trade) ? "" : fenToYuan(trade.gross_fen),
       costs: fenToYuan(trade.costs_fen),
       basis:
         trade.cost_basis_fen === null ? "" : fenToYuan(trade.cost_basis_fen),
@@ -397,6 +397,13 @@ export function InvestmentsPage({
       const costs = ["opening", "split", "cash_dividend"].includes(form.action)
         ? "0"
         : yuanToFen(form.costs.trim() || "0");
+      const amountFen = ["opening", "split"].includes(form.action)
+        ? "0"
+        : yuanToFen(
+            form.action === "reinvest"
+              ? form.amount.trim() || "0"
+              : form.amount,
+          );
       await request(
         "/investments/trades" + (editing ? "/" + editing.id : ""),
         editing ? "PUT" : "POST",
@@ -410,13 +417,7 @@ export function InvestmentsPage({
             : null,
           quantity:
             form.action === "cash_dividend" ? "0" : effectiveQuantity.trim(),
-          amount_fen: ["opening", "split"].includes(form.action)
-            ? "0"
-            : yuanToFen(
-                form.action === "reinvest"
-                  ? form.amount.trim() || "0"
-                  : form.amount,
-              ),
+          amount_fen: amountFen,
           costs_fen: costs,
           cost_basis_fen:
             form.action === "opening" && form.basis.trim()
@@ -447,6 +448,10 @@ export function InvestmentsPage({
         ...blank(),
         account_id: cashAccounts.find((a) => a.name === "支付宝")?.id ?? "",
       });
+      if (
+        isShareOnlyReinvestment({ action: form.action, gross_fen: amountFen })
+      )
+        return `投资记录已保存，新增 ${effectiveQuantity.trim()} 份。`;
       return (
         "投资记录已保存，现金、持仓和后续成本已重新核算。" +
         (["cash_dividend", "reinvest", "split"].includes(form.action)
@@ -599,7 +604,7 @@ export function InvestmentsPage({
       if (form.action === "cash_dividend")
         return `实际净到账 ${money(input.toString())}，份额与总成本不变，只计投资分红。`;
       if (form.action === "reinvest" && input === 0n)
-        return `新增 ${effectiveQuantity || "—"} 份，分红金额待补；另付现金费用 ${money(fee.toString())}。`;
+        return `新增 ${effectiveQuantity || "—"} 份。${fee === 0n ? "无需扣款。" : `另付费用 ${money(fee.toString())}。`}`;
       if (form.action === "reinvest")
         return `净分红 ${money(input.toString())} 再投，新增 ${effectiveQuantity || "—"} 份；另扣现金费用 ${money(fee.toString())}，分红收益与成本同步记录。`;
       const net =
@@ -664,18 +669,13 @@ export function InvestmentsPage({
         已实现卖出盈亏 {amount(page?.realized_fen, "—")}
         ；现金分红 {amount(page?.cash_dividends_fen, "—")} · 再投分红{" "}
         {amount(page?.reinvested_dividends_fen, "—")}
+        {shareOnlyReinvestments > 0 && "（仅统计已录金额）"}
         。已实现与分红从录入期初之后计算，持仓盈亏按带入成本核算，费用不重复扣除。估值价格可能来自不同日期。持仓收益率以剩余成本为分母；累计收益率以期初成本及后续累计投入（含费用、不减卖出回款、不重复计再投分红）为分母，均非年化。
         {!!page?.missing_price_count &&
           ` ${page.missing_price_count} 项待估值，市值仅为已知小计。`}
         {!!page?.unknown_cost_count &&
           ` ${page.unknown_cost_count} 项成本待补，相关盈亏未知。`}
       </p>
-      {pendingReinvestments > 0 && (
-        <p className="alert">
-          有 {pendingReinvestments}{" "}
-          笔再投分红金额待补。相关成本、盈亏拆分和再投分红暂按已录金额计算，可在投资记录中修改补齐。
-        </p>
-      )}
       <div className="investment-toolbar">
         <div className="investment-tabs" role="group" aria-label="投资视图">
           {(
@@ -1142,9 +1142,7 @@ export function InvestmentsPage({
                     }
                   />
                   {form.action === "reinvest" && (
-                    <small>
-                      金额未知可先记新增份额，日后在投资记录中补录。
-                    </small>
+                    <small>回执只给份额时，填写新增份额即可保存。</small>
                   )}
                 </label>
               )}
@@ -1561,8 +1559,8 @@ export function InvestmentsPage({
                       <td>
                         {t.action === "split"
                           ? "—"
-                          : isPendingReinvestment(t)
-                            ? "分红金额待补"
+                          : isShareOnlyReinvestment(t)
+                            ? "仅记份额"
                             : amount(
                                 t.action === "opening"
                                   ? t.cost_basis_fen

@@ -133,7 +133,7 @@ class Position:
             elif action == "reinvest":
                 if not self.started:
                     raise RuleError("INVESTMENT_HISTORY_REQUIRED")
-                # Zero records confirmed units while the distribution amount is pending.
+                # Zero records confirmed units without a reported distribution amount.
                 if cost is not None:
                     raise RuleError("INVALID_EVENT_FIELDS")
                 self.reinvested_dividends += gross

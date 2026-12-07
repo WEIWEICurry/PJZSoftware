@@ -572,10 +572,13 @@ def test_reinvest_confirmed_units_with_unreported_amount_then_complete(ledger, f
     created = send(ledger, "/investments/trades", payload)
     assert created.status_code == 200, created.text
     identifier = created.json()["id"]
-    assert page(ledger)["positions"][0]["value_fen"] is None
-    assert price(ledger, asset, "2.1", "2026-01-21").status_code == 200
     before = page(ledger)
     position = before["positions"][0]
+    assert position["price_date"] == "2026-01-19"
+    assert position["value_fen"] == "210092"
+    assert position["valuation_required_from"] is None
+    assert before["missing_price_count"] == 0
+    assert price(ledger, asset, "2.1", "2026-01-21").status_code == 200
     assert position["quantity"] == "1000.44"
     assert position["cost_fen"] == str(210000 + int(fee))
     assert before["reinvested_dividends_fen"] == "0"
@@ -588,7 +591,7 @@ def test_reinvest_confirmed_units_with_unreported_amount_then_complete(ledger, f
     csv_row = next(
         r for r in exported(ledger, "trades", anchor="2026-01-20") if r["记录ID"] == identifier
     )
-    assert csv_row["状态"] == "分红金额待补"
+    assert csv_row["状态"] == "仅记份额"
     assert csv_row["成交或净分红（元）"] == csv_row["成交或净分红（分）"] == ""
     snapshot = Investments(Accounting(ledger[0].engine)).page()
     restored = LedgerStore(ledger[0].restore(ledger[0].backup()))

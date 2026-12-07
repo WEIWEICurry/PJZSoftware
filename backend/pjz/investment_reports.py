@@ -271,7 +271,7 @@ class InvestmentReports:
                 "期间总盈亏（分）",
                 "期间盈亏状态",
                 "期间期初记录数",
-                "截至期末分红金额待补笔数",
+                "截至期末仅记份额的再投笔数",
             ]
             for row in rows:
                 if row[6] != "期间汇总":
@@ -331,7 +331,7 @@ class InvestmentReports:
                         *scope,
                         r["id"],
                         r["revision"],
-                        ("分红金额待补" if pending else "有效")
+                        ("仅记份额" if pending else "有效")
                         if r["status"] == "active"
                         else "已作废（不计入）",
                         r["effective_date"],

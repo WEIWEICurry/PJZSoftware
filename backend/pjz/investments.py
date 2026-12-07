@@ -152,7 +152,10 @@ class Investments:
                     else None,
                     "realized_fen": str(position.realized - before_realized),
                 }
-                if row["action"] in ("cash_dividend", "reinvest", "split"):
+                # A share-only reinvestment can use the last available NAV, like a buy.
+                if row["action"] in ("cash_dividend", "split") or (
+                    row["action"] == "reinvest" and row["gross_fen"] > 0
+                ):
                     position.valuation_required_at = (
                         max(position.valuation_required_at or "", row["updated_at"])
                         if position.valuation_required_from == row["effective_date"]
