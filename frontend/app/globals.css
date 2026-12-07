@@ -1986,7 +1986,24 @@ input.recurring-check[type="checkbox"] {
   gap: 12px;
 }
 .investment-todos-heading h2 {
+  flex: 1;
   margin: 0;
+}
+.investment-todos-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+}
+.investment-todos-toggle span {
+  color: var(--accent);
+  font-size: 14px;
 }
 .investment-todo-counts {
   display: grid;

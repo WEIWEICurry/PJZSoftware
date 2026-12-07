@@ -13,6 +13,7 @@ from pjz.storage import DataError, LedgerStore, inspect_backup, validate_databas
 from sqlalchemy import create_engine, text
 from test_daily_ledger import account, event, send, summary
 from test_daily_ledger import ledger as ledger
+from test_investment_reports import exported, report
 from test_investments import instrument, page, price, trade
 from test_simple_loans import legacy_v2
 
@@ -309,7 +310,7 @@ def test_dividend_idempotency_revision_and_cash_rollback(ledger):
         ("cash_dividend", {"amount_fen": "0"}),
         ("cash_dividend", {"costs_fen": "1"}),
         ("reinvest", {"quantity": "0"}),
-        ("reinvest", {"amount_fen": "0"}),
+        ("reinvest", {"amount_fen": "-1"}),
         (
             "split",
             {
@@ -553,3 +554,59 @@ def test_same_day_old_price_requires_explicit_confirmation(ledger):
     assert page(ledger)["positions"][0]["value_fen"] is None
     assert price(ledger, asset, "1", "2026-01-20", revision=2).status_code == 200
     assert page(ledger)["positions"][0]["value_fen"] == "200000"
+
+
+@pytest.mark.parametrize("fee", ["0", "20"])
+def test_reinvest_confirmed_units_with_unreported_amount_then_complete(ledger, fee):
+    cash, asset, _ = seed(ledger)
+    bank = account(ledger, "Synthetic fee account", "1000")
+    payload = {
+        "account_id": cash,
+        "instrument_id": asset,
+        "action": "reinvest",
+        "quantity": "0.44",
+        "effective_date": "2026-01-20",
+        "costs_fen": fee,
+        "cash_account_id": bank if fee != "0" else None,
+    }
+    created = send(ledger, "/investments/trades", payload)
+    assert created.status_code == 200, created.text
+    identifier = created.json()["id"]
+    assert page(ledger)["positions"][0]["value_fen"] is None
+    assert price(ledger, asset, "2.1", "2026-01-21").status_code == 200
+    before = page(ledger)
+    position = before["positions"][0]
+    assert position["quantity"] == "1000.44"
+    assert position["cost_fen"] == str(210000 + int(fee))
+    assert before["reinvested_dividends_fen"] == "0"
+    assert before["total_profit_fen"] == str(92 - int(fee))
+    assert summary(ledger)["expense_fen"] == "0"
+    balances = {a["id"]: a["balance_fen"] for a in ledger[1].get("/api/v1/accounts").json()}
+    assert balances == {cash: "20000", bank: str(1000 - int(fee))}
+    assert report(ledger, anchor="2026-01-20")["pending_reinvestment_count"] == 1
+    assert report(ledger)["pending_reinvestment_count"] == 1  # Still relevant to later sell costs.
+    csv_row = next(
+        r for r in exported(ledger, "trades", anchor="2026-01-20") if r["记录ID"] == identifier
+    )
+    assert csv_row["状态"] == "分红金额待补"
+    assert csv_row["成交或净分红（元）"] == csv_row["成交或净分红（分）"] == ""
+    snapshot = Investments(Accounting(ledger[0].engine)).page()
+    restored = LedgerStore(ledger[0].restore(ledger[0].backup()))
+    try:
+        assert Investments(Accounting(restored.engine)).page() == snapshot
+    finally:
+        restored.close()
+    fixed = send(
+        ledger,
+        f"/investments/trades/{identifier}",
+        {**payload, "amount_fen": "92", "revision": 1},
+        "PUT",
+    )
+    assert fixed.status_code == 200, fixed.text
+    after = page(ledger)
+    assert after["positions"][0]["quantity"] == "1000.44"
+    assert after["positions"][0]["cost_fen"] == str(210092 + int(fee))
+    assert after["reinvested_dividends_fen"] == "92"
+    assert after["total_profit_fen"] == before["total_profit_fen"]
+    assert {a["id"]: a["balance_fen"] for a in ledger[1].get("/api/v1/accounts").json()} == balances
+    assert report(ledger, anchor="2026-01-20")["pending_reinvestment_count"] == 0

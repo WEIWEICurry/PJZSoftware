@@ -1988,6 +1988,11 @@ export interface components {
             instruments: components["schemas"]["InstrumentOutput"][];
             /** Ledger Revision */
             ledger_revision: number;
+            /**
+             * Pending Reinvestment Count
+             * @default 0
+             */
+            pending_reinvestment_count: number;
             performance: components["schemas"]["InvestmentPerformance"];
             /**
              * Period

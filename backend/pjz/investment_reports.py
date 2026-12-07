@@ -172,6 +172,14 @@ class InvestmentReports:
                 self.investments, connection, first, last, matches, active, accounts, assets
             ),
             "totals": period_totals(active),
+            "pending_reinvestment_count": sum(
+                t["status"] == "active"
+                and t["action"] == "reinvest"
+                and t["gross_fen"] == "0"
+                and t["effective_date"] <= last.isoformat()
+                and matches(t)
+                for t in snapshot["trades"]
+            ),
             "contributions": contributions,
             "current_allocation": {
                 "as_of_date": today.isoformat(),
@@ -263,10 +271,11 @@ class InvestmentReports:
                 "期间总盈亏（分）",
                 "期间盈亏状态",
                 "期间期初记录数",
+                "截至期末分红金额待补笔数",
             ]
             for row in rows:
                 if row[6] != "期间汇总":
-                    row.extend([None] * 7)
+                    row.extend([None] * 8)
                     continue
                 row.extend(
                     [
@@ -277,6 +286,7 @@ class InvestmentReports:
                         perf["total_profit_fen"],
                         perf["status"],
                         perf["opening_count"],
+                        result["pending_reinvestment_count"],
                     ]
                 )
         elif dataset == "trades":
@@ -315,12 +325,15 @@ class InvestmentReports:
             for r in result["_rows"]:
                 if not include_void and r["status"] == "void":
                     continue
+                pending = r["action"] == "reinvest" and r["gross_fen"] == "0"
                 rows.append(
                     [
                         *scope,
                         r["id"],
                         r["revision"],
-                        "有效" if r["status"] == "active" else "已作废（不计入）",
+                        ("分红金额待补" if pending else "有效")
+                        if r["status"] == "active"
+                        else "已作废（不计入）",
                         r["effective_date"],
                         r["sequence"],
                         ACTION_LABELS[r["action"]],
@@ -332,7 +345,7 @@ class InvestmentReports:
                         safe_text(r["instrument_name"]),
                         r["quantity"],
                         r["split_from_quantity"] or "",
-                        yuan(r["gross_fen"]),
+                        yuan(None if pending else r["gross_fen"]),
                         yuan(r["costs_fen"]),
                         yuan(r["cost_basis_fen"]),
                         r["cash_account_id"],
@@ -341,7 +354,7 @@ class InvestmentReports:
                         yuan(r["allocated_cost_fen"]),
                         yuan(r["realized_fen"]),
                         safe_text(r["note"]),
-                        r["gross_fen"],
+                        None if pending else r["gross_fen"],
                         r["costs_fen"],
                         r["cash_delta_fen"],
                         r["allocated_cost_fen"],

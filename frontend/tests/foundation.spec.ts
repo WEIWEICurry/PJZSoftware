@@ -959,12 +959,11 @@ test("本地连接、日常账务、幂等重试和备份恢复，页面无出�
   await expect(dividendRow).toContainText("已作废");
   await beginFundEvent("reinvest");
   await investmentForm.getByLabel("新增份额（份）").fill("50");
-  await investmentForm.getByLabel("再投分红金额（元）").fill("100");
   await investmentForm.getByLabel("另付费用（元）").fill("2");
   await saveFundEvent();
   await page.getByRole("button", { name: "我的持仓", exact: true }).click();
   await expect(fundHolding).toContainText("1050");
-  await expect(fundHolding).toContainText("¥2,202.00");
+  await expect(fundHolding).toContainText("¥2,102.00");
   await expect(fundHolding).toContainText("事件后待更新");
   await updateFundPrice("2");
   await expect(
@@ -974,13 +973,18 @@ test("本地连接、日常账务、幂等重试和备份恢复，页面无出�
   const reinvestRow = page
     .locator(".investment-table tbody tr")
     .filter({ hasText: "基金分红再投" });
+  await expect(reinvestRow).toContainText("分红金额待补");
   await reinvestRow.getByRole("button", { name: "修改", exact: true }).click();
+  const reinvestAmount = investmentForm.getByLabel("再投分红金额（元）");
+  await expect(reinvestAmount).toHaveValue("");
+  await reinvestAmount.fill("100");
   await expect(investmentForm.getByLabel("新增份额（份）")).toHaveValue("50");
   await investmentForm
     .getByLabel("备注", { exact: true })
     .fill("Synthetic confirmed reinvestment");
   await saveFundEvent();
   await expect(reinvestRow).toContainText("Synthetic confirmed reinvestment");
+  await expect(reinvestRow).toContainText("¥100.00");
   await beginFundEvent("split");
   await expect(investmentForm.getByLabel("折算前份额（份／股）")).toHaveValue(
     "1050",

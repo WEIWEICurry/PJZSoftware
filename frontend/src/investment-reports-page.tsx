@@ -1,5 +1,6 @@
 "use client";
 
+import { isPendingReinvestment } from "./reinvestment";
 import { useEffect, useState } from "react";
 import type { components } from "./api-schema";
 import { raw, request } from "./api";
@@ -373,6 +374,12 @@ export function InvestmentReportsPage({ available }: { available: boolean }) {
               </details>
             ))}
           </section>
+          {(data.pending_reinvestment_count ?? 0) > 0 && (
+            <p className="alert">
+              截至期末有 {data.pending_reinvestment_count}{" "}
+              笔再投分红金额待补。相关成本、盈亏拆分和分红暂按已录金额计算。
+            </p>
+          )}
           <div className="stat-grid">
             {[
               ["买入实际扣款", data.totals.buy_outflow_fen],
@@ -608,7 +615,9 @@ export function InvestmentReportsPage({ available }: { available: boolean }) {
                           <small>
                             {row.status === "void"
                               ? "已作废（不计入）"
-                              : "有效"}
+                              : isPendingReinvestment(row)
+                                ? "分红金额待补"
+                                : "有效"}
                           </small>
                         </td>
                       </tr>

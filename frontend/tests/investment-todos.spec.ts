@@ -142,6 +142,20 @@ test("首页待办可直接定位定投、基金估值与持仓记录，刷新�
   });
   await page.goto("/investments/");
   const todo = page.getByRole("region", { name: "投资待办", exact: true });
+  const toggle = todo.getByRole("button", { name: "投资待办", exact: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    todo.getByRole("button", { name: "刷新待办", exact: true }),
+  ).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(todo).toContainText("合成定投");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    todo.getByRole("button", { name: "查看待核对项", exact: true }),
+  ).toHaveCount(0);
+  await toggle.click();
   await expect(todo).toContainText("合成定投");
   await todo.getByRole("button", { name: "查看待核对项", exact: true }).click();
   await expect(
@@ -210,6 +224,7 @@ test("待办读取失败提供重试，较早请求返回不会覆盖刷新结�
   });
   await page.goto("/investments/");
   const todo = page.getByRole("region", { name: "投资待办", exact: true });
+  await todo.getByRole("button", { name: "投资待办", exact: true }).click();
   await expect(todo).toContainText("待办读取失败");
   await expect(todo.getByRole("button", { name: /定投待核对/ })).toHaveCount(0);
   await todo.getByRole("button", { name: "刷新待办", exact: true }).click();
